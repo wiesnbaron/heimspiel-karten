@@ -294,7 +294,7 @@ const isMarco = s => s.owner === "Marco";
 const availPath = s => (isMarco(s) ? "avail/" : "availflo/");
 const mySeats = () => (S.admin ? S.seats : S.seats.filter(isMarco));
 const availAll = () => ({ ...S.availM, ...S.availF });
-const availOf = (g, s) => { const a = availAll()[key(g.id, s.id)]; return (a && a.state) || ((g.comp || "BL") === "BL" ? s.defaultState || "free" : "unknown"); };
+const availOf = (g, s) => { const a = availAll()[key(g.id, s.id)]; return (a && a.state) || s.defaultState || "free"; };
 const sellable = st => st === "free" || st === "market";
 const taken = (g, s) => (S.admin ? given(g, s) : +((S.locks[key(g.id, s.id)] || {}).n) || 0);
 const given = (g, s) => S.grants.filter(x => x.gameId === g.id && x.seatId === s.id).reduce((a, x) => a + (+x.qty || 0), 0);
