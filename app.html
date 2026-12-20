@@ -125,6 +125,12 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .pips{display:inline-flex;gap:4px}
 .pip{width:12px;height:12px;border-radius:50%;border:2px solid var(--muted);box-sizing:border-box;display:inline-block}
 .pip.on{background:var(--band);border-color:var(--band)}
+.pips.big{gap:6px}
+.pips.big .pip{width:20px;height:20px;border-width:0;box-shadow:inset 0 0 0 2px rgba(0,0,0,.12)}
+.pips.big .pip.red{background:#dc052d}
+.pips.big .pip.green{background:var(--green)}
+.pips.big .pip.grey{background:#9aa3b2}
+.pips.big .pip.amber{background:#e9ab4f}
 .over{margin:8px 0 0;padding:6px 10px;border-radius:8px;background:var(--band);color:var(--on-band);font-size:13px;font-weight:600}
 .grants{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
 .gr{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto auto;align-items:center;gap:8px;font-size:14px;font-variant-numeric:tabular-nums}
@@ -300,6 +306,20 @@ async function delGrant(x) {
   } catch (e) { toast("Löschen nicht möglich."); }
 }
 
+const LAMP_TXT = { red: "vergeben", green: "frei", grey: "nicht frei", amber: "keine Meldung" };
+function cardLamps(g, s) {
+  const tk = Math.min(taken(g, s), s.qty), st = availOf(g, s);
+  const rest = st === "free" ? "green" : st === "blocked" ? "grey" : "amber";
+  return Array.from({ length: s.qty }, (_, i) => (i < tk ? "red" : rest));
+}
+function gameLamp(g) {
+  const all = mySeats().flatMap(s => cardLamps(g, s));
+  if (!all.length) return null;
+  const free = all.filter(c => c === "green").length, sold = all.filter(c => c === "red").length;
+  if (free) return h("span", { class: "lamp green" }, free + " frei" + (sold ? " · " + sold + " vergeben" : ""));
+  if (sold === all.length) return h("span", { class: "lamp red" }, "alles vergeben");
+  return h("span", { class: "lamp " + (sold ? "red" : "grey") }, sold ? sold + " vergeben, Rest nicht frei" : "nichts frei");
+}
 function seatRow(g, s) {
   const st = availOf(g, s), n = given(g, s), rem = s.qty - n;
   const tk = taken(g, s), locked = tk > 0;
@@ -312,8 +332,9 @@ function seatRow(g, s) {
       h("div", { class: "seg", role: "group", "aria-label": "Verfügbarkeit Block " + s.block }, segBtn("Frei", "free"), segBtn("Nicht frei", "blocked"))
     ),
     h("div", { class: "count" },
-      h("span", { class: "pips", "aria-hidden": "true" }, Array.from({ length: s.qty }, (_, i) => h("i", { class: "pip" + (S.admin && i < n ? " on" : "") }))),
-      h("span", {}, S.admin ? n + " von " + s.qty + " vergeben" : s.qty + " Karten"),
+      h("span", { class: "pips big", role: "img", "aria-label": cardLamps(g, s).map((c, i) => "Karte " + (i + 1) + ": " + LAMP_TXT[c]).join(", ") },
+        cardLamps(g, s).map((c, i) => h("i", { class: "pip " + c, title: "Karte " + (i + 1) + ": " + LAMP_TXT[c] }))),
+      h("span", {}, tk + " von " + s.qty + " vergeben"),
       locked ? h("span", { class: "lamp red" }, tk >= s.qty ? "Vergeben" : "Teils vergeben (" + tk + " von " + s.qty + ")")
         : st === "free" ? h("span", { class: "lamp green" }, "Frei")
         : st === "blocked" ? h("span", { class: "lamp grey" }, "Nicht frei")
@@ -349,7 +370,8 @@ function gameCard(g) {
     h("div", { class: "gbody" },
       h("div", { class: "meta" },
         h("span", { class: "chip" }, COMP[g.comp] || g.comp),
-        h("span", {}, "Anstoß " + (g.time || "–") + (g.confirmed === false ? " (noch offen)" : ""))
+        h("span", {}, "Anstoß " + (g.time || "–") + (g.confirmed === false ? " (noch offen)" : "")),
+        gameLamp(g)
       ),
       h("h2", {}, g.opponent),
       S.admin ? h("p", { class: "price" },
