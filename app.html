@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Heimspiel-Karten</title>
+<meta name="claude:search" content="Kartenverwaltung für Fußball-Heimspiele im roten Vereinslook mit blau-weißer Rautenleiste. Spiele als Ticket-Karten mit Block und Kategorie, Schalter frei oder nicht frei, Vergabe an Personen mit Anzahl, Preis und Bezahlt-Haken, Dashboard nur für den Besitzer mit freien Karten, Umsatz, Einkauf, Rohertrag, G&amp;V je Spiel und offenen Beträgen. Andere Personen sehen nur ihre eigenen Karten und melden pro Spiel frei oder nicht frei.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#12161f;--muted:#586170;--paper:#eceff3;--card:#fff;--line:#d8dde4;--band:#dc052d;--on-band:#fff;--accent:#c8032a;--blue:#0066b2;--navy:#0c1d3a;--green:#127a4b;--amber:#9a5b00;--font-display:"Barlow Condensed","Arial Narrow",sans-serif;--font-body:"IBM Plex Sans",system-ui,sans-serif}
+/* layout: red hero band with blue-white lozenge strip, then ticket-stub cards with a red date stub; owner sees a navy dashboard on top */
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ink:#eef0f4;--muted:#9aa3b2;--paper:#0a0d13;--card:#141923;--line:#262d3a;--accent:#ff6b81;--navy:#0b1630;--green:#47c38a;--amber:#e9ab4f;color-scheme:dark}}
+:root[data-theme="dark"]{--ink:#eef0f4;--muted:#9aa3b2;--paper:#0a0d13;--card:#141923;--line:#262d3a;--accent:#ff6b81;--navy:#0b1630;--green:#47c38a;--amber:#e9ab4f;color-scheme:dark}
+html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font:15px/1.45 var(--font-body)}
+button,input,select{font:inherit}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.hero{background:var(--band);color:var(--on-band);position:relative;overflow:hidden}
+.hero::before{content:"";position:absolute;inset:0;opacity:.09;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28'%3E%3Cpath d='M14 0 28 14 14 28 0 14z' fill='%23fff'/%3E%3C/svg%3E")}
+.hero-in{max-width:680px;margin:0 auto;padding:22px 16px 18px;position:relative}
+.kicker{font:600 13px/1 var(--font-display);letter-spacing:.2em;text-transform:uppercase;opacity:.92}
+.hero h1{font:700 48px/.95 var(--font-display);text-transform:uppercase;letter-spacing:.01em;margin:8px 0 8px}
+.hero .sub{margin:0;font-size:14px;opacity:.92;max-width:46ch}
+.rauten{height:14px;background-color:#fff;background-size:14px 14px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14'%3E%3Cpath d='M7 0 14 7 7 14 0 7z' fill='%230066b2'/%3E%3C/svg%3E")}
+</style>
+<header class="hero">
+  <div class="hero-in">
+    <div class="kicker">FC Bayern München · Heimspiele</div>
+    <h1>Heimspiel-Karten</h1>
+    <p class="sub" id="sub">Lade Spiele …</p>
+  </div>
+</header>
+<div class="rauten" aria-hidden="true"></div>
+
+<main id="app">
+<style>
+#app{max-width:680px;margin:0 auto;padding:20px 16px 56px}
+.dash{background:var(--navy);color:#fff;border-radius:14px;padding:14px;margin-bottom:18px;border:1px solid rgba(255,255,255,.1)}
+.dash .dh{font:700 14px/1 var(--font-display);letter-spacing:.2em;text-transform:uppercase;margin:0 0 10px;color:#9db4d8}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tile{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;min-width:0}
+.tile .n{font:700 36px/1 var(--font-display);font-variant-numeric:tabular-nums}
+.tile .l{font-size:12px;color:rgba(255,255,255,.72);margin-top:2px}
+.tile.warn .n{color:#ffc15a}
+.tile.bad .n{color:#ff7a8d}
+.tile.good .n{color:#7be0b0}
+.tile .s{font-size:12px;color:rgba(255,255,255,.6)}
+.dash .dh:not(:first-child){margin-top:18px}
+.gv{overflow-x:auto}
+.gv table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;min-width:430px}
+.gv th{font-weight:500;color:#9db4d8;text-align:right;padding:4px 6px;border-bottom:1px solid rgba(255,255,255,.18)}
+.gv td{padding:6px;text-align:right;border-bottom:1px solid rgba(255,255,255,.08)}
+.gv th:first-child,.gv td:first-child{text-align:left}
+.gv tfoot td{font-weight:700;border-top:1px solid rgba(255,255,255,.3);border-bottom:0}
+.gv .pos{color:#7be0b0}
+.gv .neg{color:#ff7a8d}
+.gv .note{font-size:12px;color:rgba(255,255,255,.6);margin:8px 0 0}
+</style>
+<section class="dash" id="dash" aria-label="Dashboard" hidden>
+  <h2 class="dh">Karten</h2>
+  <div class="tiles" id="tiles"></div>
+  <h2 class="dh">Finanzen</h2>
+  <div class="tiles" id="fin"></div>
+  <h2 class="dh">G&amp;V je Spiel</h2>
+  <div class="gv" id="gv"></div>
+</section>
+
+<style>
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.fchip{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:7px 14px;min-height:40px;cursor:pointer}
+.fchip[aria-pressed="true"]{background:var(--band);color:var(--on-band);border-color:var(--band);font-weight:600}
+</style>
+<section class="filters" id="filters" aria-label="Filter"></section>
+
+<style>
+.game{display:grid;grid-template-columns:78px minmax(0,1fr);background:var(--card);border:1px solid var(--line);border-radius:14px;position:relative;margin-bottom:14px;box-shadow:0 8px 20px -14px rgba(12,29,58,.45)}
+.game::before,.game::after{content:"";position:absolute;left:68px;width:20px;height:20px;border-radius:50%;background:var(--paper)}
+.game::before{top:-11px}
+.game::after{bottom:-11px}
+.stub{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px 4px;border-radius:13px 0 0 13px;border-right:2px dashed rgba(255,255,255,.6);background:var(--band);color:var(--on-band);font-family:var(--font-display);text-transform:uppercase}
+.stub .mon{font-size:16px;letter-spacing:.12em;font-weight:600;opacity:.92}
+.stub .day{font-size:44px;line-height:1;font-weight:700;font-variant-numeric:tabular-nums}
+.stub .wd{font-size:15px;letter-spacing:.08em;opacity:.92}
+.gbody{padding:12px 14px 6px;min-width:0}
+.meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.chip{border:1px solid var(--blue);color:var(--blue);border-radius:6px;padding:1px 8px;font-size:12px;font-weight:600}
+.gbody h2{font:700 30px/1.02 var(--font-display);text-transform:uppercase;margin:6px 0 2px;overflow-wrap:anywhere}
+.price{margin:0 0 8px;font-size:13px;color:var(--muted);display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-variant-numeric:tabular-nums}
+.lamp{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;border-radius:999px;padding:2px 10px;border:1px solid var(--line)}
+.lamp:before{content:"";width:10px;height:10px;border-radius:50%;background:currentColor}
+.lamp.green{color:var(--green);border-color:var(--green)}
+.lamp.red{color:#dc052d;border-color:#dc052d}
+.lamp.grey{color:var(--muted)}
+.lamp.amber{color:var(--amber);border-color:var(--amber)}
+:root[data-theme="dark"] .lamp.red{color:#ff6b81;border-color:#ff6b81}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .lamp.red{color:#ff6b81;border-color:#ff6b81}}
+.badge{font-size:12px;border-radius:6px;padding:1px 8px;border:1px dashed var(--amber);color:var(--amber)}
+.link{background:none;border:0;color:var(--muted);text-decoration:underline;cursor:pointer;padding:4px 0;min-height:32px}
+.game.past{opacity:.75}
+.none{color:var(--muted);padding:24px 4px;text-align:center}
+</style>
+<section id="games" aria-live="polite"></section>
+<p class="none" id="status" hidden></p>
+
+<style>
+.seat{border-top:1px solid var(--line);padding:10px 0 12px}
+.srow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.slabel{font-weight:600}
+.slabel small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.sb{border:0;background:var(--paper);color:var(--ink);padding:8px 14px;min-height:40px;cursor:pointer}
+.sb+.sb{border-left:1px solid var(--line)}
+.sb[aria-pressed="true"].free{background:var(--green);color:#fff}
+.sb[aria-pressed="true"].blocked{background:var(--navy);color:#fff}
+.sb:disabled{cursor:default;opacity:.55}
+.sb[aria-pressed="true"]:disabled{opacity:1}
+.count{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:8px;font-size:13px;color:var(--muted)}
+.pips{display:inline-flex;gap:4px}
+.pip{width:12px;height:12px;border-radius:50%;border:2px solid var(--muted);box-sizing:border-box;display:inline-block}
+.pip.on{background:var(--band);border-color:var(--band)}
+.over{margin:8px 0 0;padding:6px 10px;border-radius:8px;background:var(--band);color:var(--on-band);font-size:13px;font-weight:600}
+.grants{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.gr{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto auto;align-items:center;gap:8px;font-size:14px;font-variant-numeric:tabular-nums}
+.gr .who{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.paid{border:1px solid var(--amber);color:var(--amber);background:none;border-radius:999px;padding:3px 12px;min-height:34px;cursor:pointer}
+.paid.yes{border-color:var(--green);color:var(--green)}
+.gsub{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+.cpaid{border:1px solid var(--amber);color:var(--amber);background:none;border-radius:999px;padding:1px 10px;min-height:28px;cursor:pointer;font-size:12px}
+.cpaid.yes{border-color:var(--green);color:var(--green)}
+.sent{border:1px solid var(--amber);color:var(--amber);background:none;border-radius:999px;padding:1px 10px;min-height:28px;cursor:pointer;font-size:12px}
+.sent.yes{border-color:var(--green);color:var(--green)}
+.del{border:0;background:none;color:var(--muted);min-width:36px;min-height:36px;cursor:pointer;font-size:18px}
+.give{margin-top:10px;border:0;background:var(--band);color:var(--on-band);border-radius:10px;padding:9px 16px;min-height:42px;font-weight:600;cursor:pointer}
+.give:disabled{background:var(--line);color:var(--muted);cursor:default}
+.hint{font-size:12px;color:var(--muted);margin-left:8px}
+.adminbar{margin-top:8px}
+.add{border:1px dashed var(--muted);background:none;color:var(--ink);border-radius:10px;padding:10px 16px;min-height:44px;cursor:pointer}
+</style>
+
+<div class="adminbar" id="adminbar" hidden><button type="button" class="add" id="add-game">+ Spiel hinzufügen</button></div>
+</main>
+
+<style>
+dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);padding:18px;width:min(92vw,420px);box-sizing:border-box;border-top:6px solid var(--band)}
+dialog::backdrop{background:rgba(0,0,0,.55)}
+dialog h3{font:700 26px/1 var(--font-display);text-transform:uppercase;margin:0 0 12px}
+.fgrid{display:grid;gap:10px}
+.frow{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+dialog label{display:grid;gap:4px;font-size:13px;color:var(--muted)}
+dialog input[type=text],dialog input[type=number],dialog input[type=date],dialog input[type=time],dialog select{font-size:16px;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px;box-sizing:border-box;width:100%}
+dialog label.chk{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--ink)}
+dialog input[type=checkbox]{width:22px;height:22px}
+.err{color:var(--accent);font-size:13px;min-height:18px;margin:6px 0 0}
+.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+.btn{border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:10px;padding:9px 16px;min-height:44px;cursor:pointer}
+.btn.primary{background:var(--band);border-color:var(--band);color:var(--on-band);font-weight:600}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:10px;font-size:14px;max-width:90vw}
+</style>
+
+<dialog id="grant-dialog">
+  <form id="grant-form" autocomplete="off">
+    <h3 id="g-title">Karten vergeben</h3>
+    <div class="fgrid">
+      <label>Kartengruppe<select id="g-seat"></select></label>
+      <label>Name<input type="text" id="g-name" placeholder="Wer bekommt die Karten?"></label>
+      <div class="frow">
+        <label>Anzahl<input type="number" id="g-qty" min="1" step="1" value="1" inputmode="numeric"></label>
+        <label>Betrag gesamt (€)<input type="number" id="g-amount" min="0" step="0.01" inputmode="decimal"></label>
+      </div>
+      <label>Einkauf je Karte (€)<input type="number" id="g-cost" min="0" step="0.01" inputmode="decimal"></label>
+      <label>Notiz<input type="text" id="g-note" placeholder="optional"></label>
+      <label class="chk"><input type="checkbox" id="g-sent">Karten schon verschickt</label>
+      <label class="chk"><input type="checkbox" id="g-paid">Verkauf schon bezahlt</label>
+      <label class="chk"><input type="checkbox" id="g-costpaid">Einkauf schon bezahlt</label>
+    </div>
+    <p class="err" id="g-err" role="alert"></p>
+    <div class="actions">
+      <button type="button" class="btn" id="g-cancel">Abbrechen</button>
+      <button type="submit" class="btn primary">Eintragen</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="game-dialog">
+  <form id="game-form" autocomplete="off">
+    <h3 id="m-title">Spiel</h3>
+    <div class="fgrid">
+      <label>Gegner<input type="text" id="m-opp" placeholder="z. B. Borussia Dortmund"></label>
+      <div class="frow">
+        <label>Datum<input type="date" id="m-date"></label>
+        <label>Anstoß<input type="time" id="m-time" value="15:30"></label>
+      </div>
+      <div class="frow">
+        <label>Wettbewerb<select id="m-comp"><option value="BL">Bundesliga</option><option value="CL">Champions League</option><option value="DFB">DFB-Pokal</option><option value="FS">Testspiel</option></select></label>
+        <label>Originalpreis je Karte (€)<input type="number" id="m-price" min="0" step="0.01" value="80" inputmode="decimal"></label>
+      </div>
+      <label>Angebotspreis je Karte (€, steht auf der Kundenseite)<input type="number" id="m-offer" min="0" step="0.01" value="80" inputmode="decimal"></label>
+      <label>Einkauf je Karte (€)<input type="number" id="m-cost" min="0" step="0.01" value="80" inputmode="decimal"></label>
+      <label class="chk"><input type="checkbox" id="m-verified">Originalpreis ist geprüft</label>
+    </div>
+    <p class="err" id="m-err" role="alert"></p>
+    <div class="actions">
+      <button type="button" class="btn" id="m-cancel">Abbrechen</button>
+      <button type="submit" class="btn primary">Speichern</button>
+    </div>
+  </form>
+</dialog>
+<div id="toast" role="status" hidden></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const S = { games: [], seats: [], availM: {}, availF: {}, grants: [], costs: {}, locks: {}, admin: false, uid: null, filter: "upcoming", got: {}, db: null, confirmDel: null, failed: false, failMsg: "" };
+const COMP = { BL: "Bundesliga", CL: "Champions League", DFB: "DFB-Pokal", FS: "Testspiel" };
+const eur = n => new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR", minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(n || 0);
+const today = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
+const parts = iso => {
+  const d = new Date(iso + "T12:00:00");
+  return {
+    day: d.getDate(),
+    mon: d.toLocaleDateString("de-DE", { month: "short" }).replace(".", "").toUpperCase(),
+    wd: d.toLocaleDateString("de-DE", { weekday: "short" }).replace(".", "")
+  };
+};
+const h = (tag, props = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "class") e.className = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (v === true) e.setAttribute(k, "");
+    else if (v !== false && v != null) e.setAttribute(k, v);
+  }
+  for (const k of kids.flat()) {
+    if (k == null || k === false) continue;
+    e.append(k.nodeType ? k : document.createTextNode(String(k)));
+  }
+  return e;
+};
+const key = (g, s) => g + "__" + s;
+const isMarco = s => s.owner === "Marco";
+const availPath = s => (isMarco(s) ? "avail/" : "availflo/");
+const mySeats = () => (S.admin ? S.seats : S.seats.filter(isMarco));
+const availAll = () => ({ ...S.availM, ...S.availF });
+const availOf = (g, s) => { const a = availAll()[key(g.id, s.id)]; return (a && a.state) || s.defaultState || "free"; };
+const taken = (g, s) => (S.admin ? given(g, s) : +((S.locks[key(g.id, s.id)] || {}).n) || 0);
+const given = (g, s) => S.grants.filter(x => x.gameId === g.id && x.seatId === s.id).reduce((a, x) => a + (+x.qty || 0), 0);
+const byDate = (a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || ""));
+const uid = () => "g" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const gameOf = id => S.games.find(x => x.id === id);
+const offerOf = g => (g.offer != null && g.offer !== "" ? +g.offer : (g.price || 0));
+const costOf = g => { const c = S.costs[g.id]; return c && c.cost != null ? +c.cost : (g.price || 0); };
+const season = () => { const c = S.costs._config || {}; return { perCard: c.seasonPerCard != null ? +c.seasonPerCard : 1000, games: +c.seasonGames || 17 }; };
+const isDauer = s => s.id === "flo-232";
+const defaultCost = (g, s) => (s && isDauer(s) && g.comp === "BL") ? season().perCard / season().games : costOf(g);
+const costEach = x => (x.costEach != null ? +x.costEach : defaultCost(gameOf(x.gameId) || {}, S.seats.find(s => s.id === x.seatId)));
+const costTotal = x => costEach(x) * (+x.qty || 0);
+
+let toastTimer;
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 3500);
+}
+
+async function setAvail(g, s, state) {
+  if (availOf(g, s) === state) return;
+  try {
+    await S.db.doc(availPath(s) + key(g.id, s.id)).set({ gameId: g.id, seatId: s.id, state, by: S.uid, at: Date.now() });
+  } catch (e) { toast("Speichern nicht möglich."); }
+}
+async function togglePaid(x) {
+  try {
+    await S.db.doc("grants/" + x.id).update({ paid: !x.paid, paidAt: x.paid ? 0 : Date.now() });
+  } catch (e) { toast("Speichern nicht möglich."); }
+}
+async function toggleSent(x) {
+  try { await S.db.doc("grants/" + x.id).update({ sent: !x.sent, sentAt: x.sent ? 0 : Date.now() }); } catch (e) { toast("Speichern nicht möglich."); }
+}
+async function toggleCostPaid(x) {
+  try { await S.db.doc("grants/" + x.id).update({ costPaid: !x.costPaid }); } catch (e) { toast("Speichern nicht möglich."); }
+}
+async function delGrant(x) {
+  if (S.confirmDel !== x.id) {
+    S.confirmDel = x.id;
+    render();
+    setTimeout(() => { if (S.confirmDel === x.id) { S.confirmDel = null; render(); } }, 3000);
+    return;
+  }
+  S.confirmDel = null;
+  try {
+    await S.db.doc("grants/" + x.id).delete();
+  } catch (e) { toast("Löschen nicht möglich."); }
+}
+
+function seatRow(g, s) {
+  const st = availOf(g, s), n = given(g, s), rem = s.qty - n;
+  const tk = taken(g, s), locked = tk > 0;
+  const can = (S.admin || isMarco(s)) && !(locked && !S.admin);
+  const segBtn = (label, val) => h("button", { type: "button", class: "sb " + val, "aria-pressed": String(st === val), disabled: !can, onclick: () => setAvail(g, s, val) }, label);
+  const grants = S.admin ? S.grants.filter(x => x.gameId === g.id && x.seatId === s.id).sort((a, b) => (a.at || 0) - (b.at || 0)) : [];
+  return h("div", { class: "seat" },
+    h("div", { class: "srow" },
+      h("div", { class: "slabel" }, (S.admin ? s.owner + " · " : "") + "Block " + s.block + " · Kat. " + s.cat, h("small", {}, (s.note || "") + (S.admin ? (s.note ? " · " : "") + "Einkauf " + eur(defaultCost(g, s)) + " je Karte" : ""))),
+      h("div", { class: "seg", role: "group", "aria-label": "Verfügbarkeit Block " + s.block }, segBtn("Frei", "free"), segBtn("Nicht frei", "blocked"))
+    ),
+    h("div", { class: "count" },
+      h("span", { class: "pips", "aria-hidden": "true" }, Array.from({ length: s.qty }, (_, i) => h("i", { class: "pip" + (S.admin && i < n ? " on" : "") }))),
+      h("span", {}, S.admin ? n + " von " + s.qty + " vergeben" : s.qty + " Karten"),
+      locked ? h("span", { class: "lamp red" }, tk >= s.qty ? "Vergeben" : "Teils vergeben (" + tk + " von " + s.qty + ")")
+        : st === "free" ? h("span", { class: "lamp green" }, "Frei")
+        : st === "blocked" ? h("span", { class: "lamp grey" }, "Nicht frei")
+        : h("span", { class: "lamp amber" }, "keine Meldung")
+    ),
+    S.admin && st === "blocked" && n > 0 ? h("p", { class: "over" }, (isMarco(s) ? "Marco hat auf „nicht frei“ gestellt" : "Als nicht frei markiert") + ", aber " + n + " Karte" + (n > 1 ? "n" : "") + " sind vergeben. Bitte klären.") : null,
+    rem < 0 ? h("p", { class: "over" }, "Doppelt vergeben: " + (-rem) + " Karte" + (-rem > 1 ? "n" : "") + " zu viel") : null,
+    grants.length ? h("ul", { class: "grants" }, grants.map(x =>
+      h("li", { class: "gr" },
+        h("span", { class: "who" }, x.name),
+        h("span", {}, x.qty + "×"),
+        h("span", {}, eur(x.amount)),
+        h("button", { type: "button", class: "paid" + (x.paid ? " yes" : ""), "aria-pressed": String(!!x.paid), onclick: () => togglePaid(x) }, x.paid ? "bezahlt" : "offen"),
+        h("button", { type: "button", class: "del", "aria-label": "Vergabe löschen", onclick: () => delGrant(x) }, S.confirmDel === x.id ? "Sicher?" : "×"),
+        h("span", { class: "gsub" },
+          "Einkauf " + eur(costTotal(x)) + " · Ertrag " + eur((+x.amount || 0) - costTotal(x)),
+          h("button", { type: "button", class: "sent" + (x.sent ? " yes" : ""), "aria-pressed": String(!!x.sent), onclick: () => toggleSent(x) }, x.sent ? "Karten verschickt" : "Karten nicht verschickt"),
+          h("button", { type: "button", class: "cpaid" + (x.costPaid ? " yes" : ""), "aria-pressed": String(!!x.costPaid), onclick: () => toggleCostPaid(x) }, x.costPaid ? "Einkauf bezahlt" : "Einkauf offen")
+        )
+      )
+    )) : null,
+    S.admin ? h("div", {},
+      h("button", { type: "button", class: "give", disabled: rem <= 0 || st !== "free", onclick: () => openGrant(g, s) }, "Vergeben"),
+      rem > 0 && st !== "free" ? h("span", { class: "hint" }, st === "unknown" ? "wartet auf Marcos Meldung" : "als nicht frei markiert") : null
+    ) : null
+  );
+}
+
+function gameCard(g) {
+  const p = parts(g.date), past = g.date < today();
+  return h("article", { class: "game" + (past ? " past" : "") },
+    h("div", { class: "stub" }, h("span", { class: "mon" }, p.mon), h("span", { class: "day" }, p.day), h("span", { class: "wd" }, p.wd)),
+    h("div", { class: "gbody" },
+      h("div", { class: "meta" },
+        h("span", { class: "chip" }, COMP[g.comp] || g.comp),
+        h("span", {}, "Anstoß " + (g.time || "–") + (g.confirmed === false ? " (noch offen)" : ""))
+      ),
+      h("h2", {}, g.opponent),
+      S.admin ? h("p", { class: "price" },
+        "Kat. 1 · Original " + eur(g.price) + " · Angebot " + eur(offerOf(g)) + " · Einkauf " + eur(costOf(g)),
+        g.priceVerified === false ? h("span", { class: "badge" }, "Preis prüfen") : null,
+        h("button", { type: "button", class: "link", onclick: () => openGame(g) }, "Bearbeiten")
+      ) : null,
+      mySeats().map(s => seatRow(g, s))
+    )
+  );
+}
+
+function dauerNote() {
+  const sc = season(), dauer = S.seats.find(isDauer);
+  if (!dauer) return null;
+  const total = sc.perCard * dauer.qty;
+  const used = S.grants.filter(x => x.seatId === dauer.id && (gameOf(x.gameId) || {}).comp === "BL").reduce((a, x) => a + costTotal(x), 0);
+  return h("p", { class: "note" }, "Dauerkarte: " + eur(sc.perCard) + " je Karte, " + eur(total) + " gesamt, verrechnet mit " + eur(sc.perCard / sc.games) + " je Karte und Heimspiel (" + sc.games + " Spiele). Davon noch nicht durch Weitergaben verrechnet: " + eur(Math.max(0, total - used)) + ".");
+}
+
+function gvTable() {
+  const rows = S.games.filter(g => S.grants.some(x => x.gameId === g.id)).sort(byDate).map(g => {
+    const gs = S.grants.filter(x => x.gameId === g.id);
+    return { g, q: gs.reduce((a, x) => a + (+x.qty || 0), 0), r: gs.reduce((a, x) => a + (+x.amount || 0), 0), c: gs.reduce((a, x) => a + costTotal(x), 0) };
+  });
+  const box = $("gv");
+  if (!rows.length) { box.replaceChildren(h("p", { class: "note" }, "Noch keine Vergaben. Sobald du Karten vergibst, erscheint hier die G&V.")); return; }
+  const tot = rows.reduce((a, x) => ({ q: a.q + x.q, r: a.r + x.r, c: a.c + x.c }), { q: 0, r: 0, c: 0 });
+  const res = v => h("td", { class: v > 0 ? "pos" : v < 0 ? "neg" : "" }, eur(v));
+  box.replaceChildren(
+    h("table", {},
+      h("thead", {}, h("tr", {}, ["Spiel", "Karten", "Umsatz", "Einkauf", "Ertrag"].map(t => h("th", {}, t)))),
+      h("tbody", {}, rows.map(x => h("tr", {},
+        h("td", {}, x.g.date.slice(8) + "." + x.g.date.slice(5, 7) + ". " + x.g.opponent),
+        h("td", {}, x.q), h("td", {}, eur(x.r)), h("td", {}, eur(x.c)), res(x.r - x.c)))),
+      h("tfoot", {}, h("tr", {}, h("td", {}, "Gesamt"), h("td", {}, tot.q), h("td", {}, eur(tot.r)), h("td", {}, eur(tot.c)), res(tot.r - tot.c)))
+    ),
+    h("p", { class: "note" }, "Nur Verkauf und Einkauf der vergebenen Karten, ohne Steuern und Nebenkosten."),
+    dauerNote()
+  );
+}
+
+function render() {
+  const t0 = today();
+  const up = S.games.filter(g => g.date >= t0).sort(byDate);
+  const seats = mySeats();
+
+  $("dash").hidden = !S.admin;
+  if (S.admin) {
+    let free = 0, out = 0, wait = 0;
+    for (const g of up) for (const s of seats) {
+      const st = availOf(g, s), n = given(g, s);
+      if (st === "free") free += Math.max(0, s.qty - n);
+      out += n;
+      if (st === "unknown") wait++;
+    }
+    const tile = (n, l, cls, sub) => h("div", { class: "tile " + (cls || "") }, h("span", { class: "n" }, n), h("span", { class: "l" }, l), sub ? h("span", { class: "s" }, sub) : null);
+    const unsent = S.grants.filter(x => !x.sent && (gameOf(x.gameId) || {}).date >= t0).length;
+    const unpaid = S.grants.filter(x => !x.paid).length;
+    $("tiles").replaceChildren(
+      tile(free, "freie Karten, kommende Spiele"),
+      tile(out, "davon schon vergeben"),
+      tile(wait, "Meldungen von Marco offen", wait > 0 ? "warn" : ""),
+      tile(unsent, "Vergaben, Karten noch nicht verschickt", unsent > 0 ? "warn" : ""),
+      tile(unpaid, "Vergaben, noch nicht bezahlt", unpaid > 0 ? "warn" : "")
+    );
+    const sum = (arr, f) => arr.reduce((a, x) => a + f(x), 0);
+    const rev = sum(S.grants, x => +x.amount || 0), cost = sum(S.grants, costTotal);
+    const got = sum(S.grants.filter(x => x.paid), x => +x.amount || 0);
+    const costPaid = sum(S.grants.filter(x => x.costPaid), costTotal);
+    const profit = rev - cost;
+    $("fin").replaceChildren(
+      tile(eur(rev), "Umsatz (Verkauf)"),
+      tile(eur(cost), "Einkauf"),
+      tile(eur(profit), "Rohertrag", profit > 0 ? "good" : profit < 0 ? "bad" : "", rev > 0 ? Math.round(profit / rev * 100) + " % Marge" : ""),
+      tile(eur(got), "davon eingegangen"),
+      tile(eur(rev - got), "offen bei Kunden", rev - got > 0 ? "warn" : ""),
+      tile(eur(cost - costPaid), "Einkauf noch offen", cost - costPaid > 0 ? "warn" : "")
+    );
+    gvTable();
+  }
+  if (!S.got.games) $("sub").textContent = "Lade Spiele …";
+  else if (S.admin) $("sub").textContent = up.length + " kommende Heimspiele";
+  else {
+    const blocks = [...new Set(seats.map(s => s.block))].join(", ");
+    $("sub").textContent = "Gib pro Spiel an, ob deine Karten" + (blocks ? " in Block " + blocks : "") + " frei sind.";
+  }
+
+  if (!S.admin && (S.filter === "free" || S.filter === "unpaid")) S.filter = "upcoming";
+  const fl = S.admin
+    ? [["upcoming", "Kommende"], ["free", "Mit freien Karten"], ["unpaid", "Zu erledigen"], ["past", "Vergangene"]]
+    : [["upcoming", "Kommende"], ["past", "Vergangene"]];
+  $("filters").replaceChildren(...fl.map(([k, l]) => h("button", { type: "button", class: "fchip", "aria-pressed": String(S.filter === k), onclick: () => { S.filter = k; render(); } }, l)));
+
+  let list;
+  if (S.filter === "past") list = S.games.filter(g => g.date < t0).sort(byDate).reverse();
+  else if (S.filter === "free") list = up.filter(g => seats.some(s => availOf(g, s) === "free" && s.qty - given(g, s) > 0));
+  else if (S.filter === "unpaid") list = S.games.filter(g => S.grants.some(x => x.gameId === g.id && (!x.paid || !x.sent))).sort(byDate);
+  else list = up;
+
+  $("games").replaceChildren(...list.map(gameCard));
+  const st = $("status");
+  if (S.failed) { st.textContent = S.failMsg || "Die Daten konnten nicht geladen werden. Bitte den Link neu öffnen."; st.hidden = false; }
+  else if (!S.got.games) { st.textContent = "Lade …"; st.hidden = false; }
+  else if (!list.length) { st.textContent = S.games.length ? "Keine Spiele in dieser Ansicht." : (S.admin ? "Noch keine Spiele. Mit „+ Spiel hinzufügen“ das erste anlegen." : "Noch keine Spiele eingetragen."); st.hidden = false; }
+  else st.hidden = true;
+  $("adminbar").hidden = !S.admin;
+}
+
+/* Vergabe */
+let amountTouched = false, costTouched = false, grantGame = null;
+const fmt2 = v => String(Math.round((v || 0) * 100) / 100);
+function syncAmount() {
+  if (amountTouched || !grantGame) return;
+  $("g-amount").value = ((parseInt($("g-qty").value, 10) || 0) * offerOf(grantGame)) || "";
+}
+function openGrant(g, s) {
+  grantGame = g;
+  const opts = S.seats.filter(x => availOf(g, x) === "free" && x.qty - given(g, x) > 0);
+  if (!opts.length) { toast("Keine freien Karten für dieses Spiel."); return; }
+  $("g-seat").replaceChildren(...opts.map(x => h("option", { value: x.id }, x.owner + " · Block " + x.block + " · noch " + (x.qty - given(g, x)))));
+  if (opts.some(x => x.id === s.id)) $("g-seat").value = s.id;
+  $("g-title").textContent = "Karten vergeben · " + g.opponent;
+  $("g-name").value = ""; $("g-qty").value = 1; $("g-paid").checked = false; $("g-sent").checked = false; $("g-note").value = ""; $("g-err").textContent = "";
+  costTouched = false; $("g-cost").value = fmt2(defaultCost(g, S.seats.find(x => x.id === $("g-seat").value))); $("g-costpaid").checked = false;
+  amountTouched = false; syncAmount();
+  $("grant-dialog").showModal();
+  $("g-name").focus();
+}
+$("g-qty").addEventListener("input", syncAmount);
+$("g-amount").addEventListener("input", () => { amountTouched = true; });
+$("g-cost").addEventListener("input", () => { costTouched = true; });
+$("g-seat").addEventListener("change", () => {
+  if (costTouched || !grantGame) return;
+  const s = S.seats.find(x => x.id === $("g-seat").value);
+  if (s) $("g-cost").value = fmt2(defaultCost(grantGame, s));
+});
+$("g-cancel").addEventListener("click", () => $("grant-dialog").close());
+$("grant-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const g = grantGame && S.games.find(x => x.id === grantGame.id);
+  const s = S.seats.find(x => x.id === $("g-seat").value);
+  const name = $("g-name").value.trim(), qty = parseInt($("g-qty").value, 10);
+  const err = m => { $("g-err").textContent = m; };
+  if (!g || !s) return err("Spiel oder Kartengruppe nicht gefunden.");
+  if (!name) return err("Bitte einen Namen eintragen.");
+  if (!(qty >= 1)) return err("Anzahl muss mindestens 1 sein.");
+  const rem = s.qty - given(g, s);
+  if (qty > rem) return err("Nur noch " + Math.max(rem, 0) + " Karte" + (rem === 1 ? "" : "n") + " frei in dieser Gruppe.");
+  if (availOf(g, s) !== "free") return err("Diese Gruppe ist für das Spiel nicht auf „frei“ gestellt.");
+  try {
+    await S.db.doc("grants/" + uid()).set({
+      gameId: g.id, seatId: s.id, name, qty,
+      amount: parseFloat($("g-amount").value) || 0,
+      costEach: parseFloat($("g-cost").value) || 0, costPaid: $("g-costpaid").checked,
+      paid: $("g-paid").checked, sent: $("g-sent").checked, note: $("g-note").value.trim(), by: S.uid, at: Date.now()
+    });
+    $("grant-dialog").close();
+    toast(qty + " Karte" + (qty > 1 ? "n" : "") + " an " + name + " eingetragen.");
+  } catch (ex) { err("Speichern hat nicht geklappt. Bitte nochmal versuchen."); }
+});
+
+/* Spiele anlegen und ändern */
+function openGame(g) {
+  const f = $("game-form");
+  f.dataset.id = g ? g.id : "";
+  $("m-title").textContent = g ? "Spiel bearbeiten" : "Neues Spiel";
+  $("m-opp").value = g ? g.opponent : ""; $("m-date").value = g ? g.date : ""; $("m-time").value = g ? (g.time || "") : "15:30";
+  $("m-comp").value = g ? g.comp : "BL"; $("m-price").value = g ? g.price : 80; $("m-offer").value = g ? offerOf(g) : 80; $("m-verified").checked = g ? g.priceVerified !== false : false;
+  $("m-cost").value = g ? costOf(g) : 80;
+  $("m-err").textContent = "";
+  $("game-dialog").showModal();
+}
+$("add-game").addEventListener("click", () => openGame(null));
+$("m-cancel").addEventListener("click", () => $("game-dialog").close());
+$("game-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const opp = $("m-opp").value.trim(), date = $("m-date").value;
+  if (!opp || !date) { $("m-err").textContent = "Gegner und Datum fehlen."; return; }
+  const id = $("game-form").dataset.id || (date + "-" + opp.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""));
+  const data = { date, time: $("m-time").value, opponent: opp, comp: $("m-comp").value, price: parseFloat($("m-price").value) || 0, offer: parseFloat($("m-offer").value) || parseFloat($("m-price").value) || 0, priceVerified: $("m-verified").checked, confirmed: true };
+  try {
+    if ($("game-form").dataset.id) await S.db.doc("games/" + id).update(data);
+    else await S.db.doc("games/" + id).set(data);
+    await S.db.doc("costs/" + id).set({ cost: parseFloat($("m-cost").value) || 0 });
+    $("game-dialog").close();
+  } catch (ex) { $("m-err").textContent = "Speichern hat nicht geklappt."; }
+});
+
+/* Start */
+const SB_URL = "https://beykyajeczlmpkisjebc.supabase.co";
+const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJleWt5YWplY3psbXBraXNqZWJjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwNjcyODIsImV4cCI6MjExMTY0MzI4Mn0.9MLDBSOHH0-PqGy6Yp7pBsMo3HrNSgsyvhFbhfEXoi4";
+const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
+async function rpc(fn, args) {
+  const r = await fetch(SB_URL + "/rest/v1/rpc/" + fn, { method: "POST", headers: { "Content-Type": "application/json", apikey: SB_KEY, Authorization: "Bearer " + SB_KEY }, body: JSON.stringify(args) });
+  if (!r.ok) { const t = await r.text(); const err = new Error(t); err.status = r.status; throw err; }
+  return r.json();
+}
+function makeDb(mode, secret) {
+  let cache = null; const subs = {}; let timer = null;
+  const snap = name => ({ docs: Object.entries((cache && cache[name]) || {}).map(([id, d]) => ({ id, data: () => d })) });
+  const fire = () => Object.keys(subs).forEach(n => (subs[n] || []).forEach(cb => cb.ok(snap(n))));
+  async function refresh() {
+    try {
+      cache = mode === "admin" ? await rpc("tickets_admin", { p_code: secret, p_op: "all" }) : await rpc("tickets_marco_view", { p_token: secret });
+      fire();
+    } catch (e) { (Object.values(subs).flat()).forEach(cb => cb.err && cb.err(e)); }
+  }
+  const poll = () => { clearInterval(timer); timer = setInterval(() => { if (!document.hidden) refresh(); }, 8000); };
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+  const put = (coll, id, fn) => { cache = cache || {}; cache[coll] = cache[coll] || {}; fn(cache[coll], id); fire(); };
+  return {
+    start: async () => { await refresh(); poll(); },
+    collection: name => ({ onSnapshot: (ok, err) => { (subs[name] = subs[name] || []).push({ ok, err }); if (cache) ok(snap(name)); } }),
+    doc: path => {
+      const [coll, id] = path.split("/");
+      return {
+        set: async data => {
+          if (mode === "marco") {
+            if (coll !== "avail") throw new Error("not allowed");
+            await rpc("tickets_marco_set", { p_token: secret, p_game: data.gameId, p_seat: data.seatId, p_state: data.state });
+          } else await rpc("tickets_admin", { p_code: secret, p_op: "set", p_coll: coll, p_id: id, p_data: data });
+          put(coll, id, (c, i) => { c[i] = data; }); refresh();
+        },
+        update: async data => {
+          if (mode !== "admin") throw new Error("not allowed");
+          await rpc("tickets_admin", { p_code: secret, p_op: "update", p_coll: coll, p_id: id, p_data: data });
+          put(coll, id, (c, i) => { c[i] = { ...(c[i] || {}), ...data }; }); refresh();
+        },
+        delete: async () => {
+          if (mode !== "admin") throw new Error("not allowed");
+          await rpc("tickets_admin", { p_code: secret, p_op: "delete", p_coll: coll, p_id: id });
+          put(coll, id, (c, i) => { delete c[i]; }); refresh();
+        }
+      };
+    }
+  };
+}
+(async () => {
+  render();
+  const loadTimer = setTimeout(() => { if (!S.got.games) { $("status").textContent = "Das Laden dauert länger als sonst. Bitte kurz warten."; $("status").hidden = false; } }, 10000);
+  try {
+    const h = location.hash.replace(/^#/, "");
+    const hp = new URLSearchParams(h);
+    if (hp.get("a")) { store.set("tk_admin", hp.get("a")); store.set("tk_mode", "admin"); }
+    if (hp.get("m")) { store.set("tk_marco", hp.get("m")); store.set("tk_mode", "marco"); }
+    if (h) history.replaceState(null, "", location.pathname + location.search);
+    const mode = store.get("tk_mode"), secret = mode === "admin" ? store.get("tk_admin") : store.get("tk_marco");
+    if (!mode || !secret) { S.failed = true; S.failMsg = "Dieser Link ist nicht vollständig. Bitte den Original-Link öffnen."; clearTimeout(loadTimer); render(); return; }
+    S.admin = mode === "admin"; S.uid = mode;
+    const db = makeDb(mode, secret);
+    S.db = db;
+    const sub = (name, fn) => db.collection(name).onSnapshot(snap => { fn(snap); S.got[name] = true; render(); }, e => { S.failed = true; if (e && (e.status === 403 || /forbidden/.test(String(e.message)))) S.failMsg = "Zugang ungültig. Bitte den aktuellen Link öffnen."; render(); });
+    const rows = snap => snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    const map = snap => Object.fromEntries(snap.docs.map(d => [d.id, d.data()]));
+    sub("games", snap => { S.games = rows(snap); });
+    sub("seats", snap => { S.seats = rows(snap).sort((a, b) => (a.order || 0) - (b.order || 0)); });
+    sub("avail", snap => { S.availM = map(snap); });
+    sub("locks", snap => { S.locks = map(snap); });
+    if (S.admin) {
+      sub("availflo", snap => { S.availF = map(snap); });
+      sub("grants", snap => { S.grants = rows(snap); });
+      sub("costs", snap => { S.costs = map(snap); });
+    }
+    await db.start();
+    S.got.games = true; S.failed = false; clearTimeout(loadTimer); render();
+  } catch (e) { S.failed = true; render(); }
+})();
+</script>
+
+</body>
+</html>
