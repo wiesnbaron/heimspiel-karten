@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Heimspiel-Karten</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23dc052d'/%3E%3Cpath d='M8 3 13 8 8 13 3 8z' fill='%23fff'/%3E%3C/svg%3E">
 <meta name="claude:search" content="Kartenverwaltung für Fußball-Heimspiele im roten Vereinslook mit blau-weißer Rautenleiste. Spiele als Ticket-Karten mit Block und Kategorie, Schalter frei oder nicht frei, Vergabe an Personen mit Anzahl, Preis und Bezahlt-Haken, Dashboard nur für den Besitzer mit freien Karten, Umsatz, Einkauf, Rohertrag, G&amp;V je Spiel und offenen Beträgen. Andere Personen sehen nur ihre eigenen Karten und melden pro Spiel frei oder nicht frei.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -69,10 +70,20 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .tl .ti .tx{flex:1;min-width:0}
 .tl .ti .tx b{font-weight:600}
 .tl .ti .wh{font-size:11px;color:rgba(255,255,255,.65);display:block}
-.tl .ti button{background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:6px;padding:4px 8px;min-height:30px;cursor:pointer;font-size:12px}
-.tl .ti button.ok{min-width:30px;font-weight:700}
+.tl .ti button{background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:6px;padding:4px 10px;min-height:40px;cursor:pointer;font-size:12px}
+.tl .ti button.ok{min-width:40px;font-weight:700}
 .tl .note{font-size:12px;color:rgba(255,255,255,.6);margin:2px 0 0}
 .gv .note{font-size:12px;color:rgba(255,255,255,.6);margin:8px 0 0}
+.more{margin-top:10px;border-top:1px solid rgba(255,255,255,.18);padding-top:6px}
+.more summary{font:700 12px/1 var(--font-display);letter-spacing:.2em;text-transform:uppercase;color:#9db4d8;cursor:pointer;min-height:36px;display:flex;align-items:center}
+.more p{font-size:13px;margin:6px 0;color:rgba(255,255,255,.85)}
+.more .row{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
+.more button{background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:8px;padding:6px 12px;min-height:40px;cursor:pointer}
+.more button.warn{border-color:#ff7a8d;color:#ffb3bf}
+.more input{width:100%;box-sizing:border-box;font-size:13px;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.25);color:#fff}
+.lg{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:4px;font-size:13px}
+.lg li{display:flex;gap:8px;align-items:center;justify-content:space-between;background:rgba(255,255,255,.06);border-radius:8px;padding:6px 8px}
+.lg time{color:rgba(255,255,255,.6);font-size:12px;white-space:nowrap}
 </style>
 <section class="dash" id="dash" aria-label="Dashboard" hidden>
   <h2 class="dh">Zeitstrahl</h2>
@@ -83,6 +94,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
   <div class="tiles" id="fin"></div>
   <h2 class="dh">G&amp;V je Spiel</h2>
   <div class="gv" id="gv"></div>
+  <details class="more" id="acc-box"><summary>Marcos Link</summary><div id="acc"></div></details>
+  <details class="more" id="log-box"><summary>Verlauf</summary><div id="log"></div></details>
 </section>
 
 <style>
@@ -112,10 +125,11 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .lamp.red{color:#dc052d;border-color:#dc052d}
 .lamp.grey{color:var(--muted)}
 .lamp.amber{color:var(--amber);border-color:var(--amber)}
+.lamp.blue{color:var(--blue);border-color:var(--blue)}
 :root[data-theme="dark"] .lamp.red{color:#ff6b81;border-color:#ff6b81}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .lamp.red{color:#ff6b81;border-color:#ff6b81}}
 .badge{font-size:12px;border-radius:6px;padding:1px 8px;border:1px dashed var(--amber);color:var(--amber)}
-.link{background:none;border:0;color:var(--muted);text-decoration:underline;cursor:pointer;padding:4px 0;min-height:32px}
+.link{background:none;border:0;color:var(--muted);text-decoration:underline;cursor:pointer;padding:4px 6px;min-height:40px}
 .game.past{opacity:.75}
 .none{color:var(--muted);padding:24px 4px;text-align:center}
 </style>
@@ -128,7 +142,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .slabel{font-weight:600}
 .slabel small{display:block;font-weight:400;color:var(--muted);font-size:12px}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.sb{border:0;background:var(--paper);color:var(--ink);padding:8px 14px;min-height:40px;cursor:pointer}
+.sb{border:0;background:var(--paper);color:var(--ink);padding:8px 12px;min-height:44px;cursor:pointer}
 .sb+.sb{border-left:1px solid var(--line)}
 .sb[aria-pressed="true"].free{background:var(--green);color:#fff}
 .sb[aria-pressed="true"].blocked{background:var(--navy);color:#fff}
@@ -144,22 +158,36 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .pips.big .pip.green{background:var(--green)}
 .pips.big .pip.grey{background:#9aa3b2}
 .pips.big .pip.amber{background:#e9ab4f}
+.pips.big .pip.blue{background:var(--blue)}
+.sb[aria-pressed="true"].market{background:var(--blue);color:#fff}
 .over{margin:8px 0 0;padding:6px 10px;border-radius:8px;background:var(--band);color:var(--on-band);font-size:13px;font-weight:600}
 .grants{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
 .gr{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto auto;align-items:center;gap:8px;font-size:14px;font-variant-numeric:tabular-nums}
 .gr .who{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.paid{border:1px solid var(--amber);color:var(--amber);background:none;border-radius:999px;padding:3px 12px;min-height:34px;cursor:pointer}
+.paid{border:1px solid var(--amber);color:var(--amber);background:none;border-radius:999px;padding:4px 12px;min-height:40px;cursor:pointer}
 .paid.yes{border-color:var(--green);color:var(--green)}
 .gsub{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
-.cpaid{border:1px solid var(--amber);color:var(--amber);background:none;border-radius:999px;padding:1px 10px;min-height:28px;cursor:pointer;font-size:12px}
+.cpaid{border:1px solid var(--amber);color:var(--amber);background:none;border-radius:999px;padding:4px 12px;min-height:40px;cursor:pointer;font-size:12px}
 .cpaid.yes{border-color:var(--green);color:var(--green)}
-.sent{border:1px solid var(--amber);color:var(--amber);background:none;border-radius:999px;padding:1px 10px;min-height:28px;cursor:pointer;font-size:12px}
+.sent{border:1px solid var(--amber);color:var(--amber);background:none;border-radius:999px;padding:4px 12px;min-height:40px;cursor:pointer;font-size:12px}
 .sent.yes{border-color:var(--green);color:var(--green)}
-.del{border:0;background:none;color:var(--muted);min-width:36px;min-height:36px;cursor:pointer;font-size:18px}
+.del{border:0;background:none;color:var(--muted);min-width:44px;min-height:44px;cursor:pointer;font-size:18px}
 .give{margin-top:10px;border:0;background:var(--band);color:var(--on-band);border-radius:10px;padding:9px 16px;min-height:42px;font-weight:600;cursor:pointer}
 .give:disabled{background:var(--line);color:var(--muted);cursor:default}
 .hint{font-size:12px;color:var(--muted);margin-left:8px}
 .adminbar{margin-top:8px}
+.person{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:12px;box-shadow:0 8px 20px -14px rgba(12,29,58,.45)}
+.person h2{font:700 24px/1.05 var(--font-display);text-transform:uppercase;margin:0 0 2px;overflow-wrap:anywhere}
+.person .sum{font-size:13px;color:var(--muted);margin:0 0 6px;font-variant-numeric:tabular-nums}
+.person .sum b{color:var(--accent)}
+.pl{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.pl li{border-top:1px solid var(--line);padding-top:8px;display:grid;gap:6px}
+.pl .what{font-size:14px;font-variant-numeric:tabular-nums}
+.pl .what small{display:block;color:var(--muted);font-size:12px}
+.pl .st{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.sup{font-size:12px;border-radius:999px;padding:2px 10px;border:1px solid var(--line);color:var(--muted)}
+.sup.ok{border-color:var(--green);color:var(--green)}
+.sup.bad{border-color:var(--accent);color:var(--accent)}
 .add{border:1px dashed var(--muted);background:none;color:var(--ink);border-radius:10px;padding:10px 16px;min-height:44px;cursor:pointer}
 </style>
 
@@ -266,7 +294,8 @@ const isMarco = s => s.owner === "Marco";
 const availPath = s => (isMarco(s) ? "avail/" : "availflo/");
 const mySeats = () => (S.admin ? S.seats : S.seats.filter(isMarco));
 const availAll = () => ({ ...S.availM, ...S.availF });
-const availOf = (g, s) => { const a = availAll()[key(g.id, s.id)]; return (a && a.state) || s.defaultState || "free"; };
+const availOf = (g, s) => { const a = availAll()[key(g.id, s.id)]; return (a && a.state) || ((g.comp || "BL") === "BL" ? s.defaultState || "free" : "unknown"); };
+const sellable = st => st === "free" || st === "market";
 const taken = (g, s) => (S.admin ? given(g, s) : +((S.locks[key(g.id, s.id)] || {}).n) || 0);
 const given = (g, s) => S.grants.filter(x => x.gameId === g.id && x.seatId === s.id).reduce((a, x) => a + (+x.qty || 0), 0);
 const byDate = (a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || ""));
@@ -319,30 +348,32 @@ async function delGrant(x) {
   } catch (e) { toast("Löschen nicht möglich."); }
 }
 
-const LAMP_TXT = { red: "vergeben", green: "frei", grey: "nicht frei", amber: "keine Meldung" };
+const LAMP_TXT = { red: "vergeben", green: "frei", grey: "nicht frei", amber: "keine Meldung", blue: "auf dem Zweitmarkt" };
 function cardLamps(g, s) {
   const tk = Math.min(taken(g, s), s.qty), st = availOf(g, s);
-  const rest = st === "free" ? "green" : st === "blocked" ? "grey" : "amber";
+  const rest = st === "free" ? "green" : st === "blocked" ? "grey" : st === "market" ? "blue" : "amber";
   return Array.from({ length: s.qty }, (_, i) => (i < tk ? "red" : rest));
 }
 function gameLamp(g) {
   const all = mySeats().flatMap(s => cardLamps(g, s));
   if (!all.length) return null;
   const free = all.filter(c => c === "green").length, sold = all.filter(c => c === "red").length;
+  const mk = all.filter(c => c === "blue").length;
   if (free) return h("span", { class: "lamp green" }, free + " frei" + (sold ? " · " + sold + " vergeben" : ""));
+  if (mk) return h("span", { class: "lamp blue" }, mk + " auf dem Zweitmarkt");
   if (sold === all.length) return h("span", { class: "lamp red" }, "alles vergeben");
   return h("span", { class: "lamp " + (sold ? "red" : "grey") }, sold ? sold + " vergeben, Rest nicht frei" : "nichts frei");
 }
 function seatRow(g, s) {
   const st = availOf(g, s), n = given(g, s), rem = s.qty - n;
   const tk = taken(g, s), locked = tk > 0;
-  const can = (S.admin || isMarco(s)) && !(locked && !S.admin);
+  const can = (S.admin || isMarco(s)) && (S.admin || (!locked && st !== "market"));
   const segBtn = (label, val) => h("button", { type: "button", class: "sb " + val, "aria-pressed": String(st === val), disabled: !can, onclick: () => setAvail(g, s, val) }, label);
   const grants = S.admin ? S.grants.filter(x => x.gameId === g.id && x.seatId === s.id).sort((a, b) => (a.at || 0) - (b.at || 0)) : [];
   return h("div", { class: "seat" },
     h("div", { class: "srow" },
       h("div", { class: "slabel" }, (S.admin ? s.owner + " · " : "") + "Block " + s.block + " · Kat. " + s.cat, h("small", {}, (s.note || "") + (S.admin ? (s.note ? " · " : "") + "Einkauf " + eur(defaultCost(g, s)) + " je Karte" : ""))),
-      h("div", { class: "seg", role: "group", "aria-label": "Verfügbarkeit Block " + s.block }, segBtn("Frei", "free"), segBtn("Nicht frei", "blocked"))
+      h("div", { class: "seg", role: "group", "aria-label": "Verfügbarkeit Block " + s.block }, segBtn("Frei", "free"), segBtn("Nicht frei", "blocked"), S.admin ? segBtn("Zweitmarkt", "market") : null)
     ),
     h("div", { class: "count" },
       h("span", { class: "pips big", role: "img", "aria-label": cardLamps(g, s).map((c, i) => "Karte " + (i + 1) + ": " + LAMP_TXT[c]).join(", ") },
@@ -351,6 +382,7 @@ function seatRow(g, s) {
       locked ? h("span", { class: "lamp red" }, tk >= s.qty ? "Vergeben" : "Teils vergeben (" + tk + " von " + s.qty + ")")
         : st === "free" ? h("span", { class: "lamp green" }, "Frei")
         : st === "blocked" ? h("span", { class: "lamp grey" }, "Nicht frei")
+        : st === "market" ? h("span", { class: "lamp blue" }, S.admin ? "Zweitmarkt" : "Flo hat sie auf den Zweitmarkt gestellt")
         : h("span", { class: "lamp amber" }, "keine Meldung")
     ),
     S.admin && st === "blocked" && n > 0 ? h("p", { class: "over" }, (isMarco(s) ? "Marco hat auf „nicht frei“ gestellt" : "Als nicht frei markiert") + ", aber " + n + " Karte" + (n > 1 ? "n" : "") + " sind vergeben. Bitte klären.") : null,
@@ -370,8 +402,8 @@ function seatRow(g, s) {
       )
     )) : null,
     S.admin ? h("div", {},
-      h("button", { type: "button", class: "give", disabled: rem <= 0 || st !== "free", onclick: () => openGrant(g, s) }, "Vergeben"),
-      rem > 0 && st !== "free" ? h("span", { class: "hint" }, st === "unknown" ? "wartet auf Marcos Meldung" : "als nicht frei markiert") : null
+      h("button", { type: "button", class: "give", disabled: rem <= 0 || !sellable(st), onclick: () => openGrant(g, s) }, "Vergeben"),
+      rem > 0 && !sellable(st) ? h("span", { class: "hint" }, st === "unknown" ? "wartet auf Marcos Meldung" : "als nicht frei markiert") : null
     ) : null
   );
 }
@@ -469,6 +501,108 @@ function renderTimeline() {
   });
 }
 
+/* Personen: wer hat welche Karten, abgerechnet, Freigabe durch den Lieferanten */
+function release(g, s) {
+  const st = availOf(g, s);
+  if (isDauer(s)) return g.comp === "BL" ? ["Dauerkarte", "ok"] : st === "free" || st === "market" ? ["Einzelkauf, frei", "ok"] : ["Einzelkauf: nicht freigegeben", "bad"];
+  const who = s.owner;
+  return st === "free" ? [who + " hat freigegeben", "ok"] : st === "market" ? ["Zweitmarkt", "ok"] : st === "blocked" ? [who + ": nicht frei, bitte klären", "bad"] : [who + " hat nicht gemeldet", "bad"];
+}
+function peopleView() {
+  const groups = new Map();
+  for (const x of S.grants) {
+    const k = (x.name || "").trim().toLowerCase() || "(ohne Name)";
+    if (!groups.has(k)) groups.set(k, { name: (x.name || "").trim() || "(ohne Name)", list: [] });
+    groups.get(k).list.push(x);
+  }
+  const sum = (a, f) => a.reduce((n, x) => n + f(x), 0);
+  const ppl = [...groups.values()].map(p => ({ ...p, open: sum(p.list.filter(x => !x.paid), x => +x.amount || 0) }))
+    .sort((a, b) => b.open - a.open || a.name.localeCompare(b.name, "de"));
+  const sup = {};
+  for (const x of S.grants) {
+    const s = S.seats.find(y => y.id === x.seatId), g = gameOf(x.gameId) || {};
+    const k = s ? (isDauer(s) && g.comp === "BL" ? "Dauerkarte (René)" : s.owner === "Flo" ? "Einzelkauf" : s.owner) : "?";
+    sup[k] = sup[k] || { n: 0, cost: 0, open: 0 };
+    sup[k].n += +x.qty || 0; sup[k].cost += costTotal(x); if (!x.costPaid) sup[k].open += costTotal(x);
+  }
+  const supCard = Object.keys(sup).length ? h("article", { class: "person" },
+    h("h2", {}, "Lieferanten"),
+    h("ul", { class: "pl" }, Object.entries(sup).map(([k, v]) => h("li", {},
+      h("span", { class: "what" }, k + " · " + v.n + " Karte" + (v.n === 1 ? "" : "n") + " · Einkauf " + eur(v.cost),
+        h("small", {}, v.open > 0 ? "noch nicht abgerechnet: " + eur(v.open) : "abgerechnet")))))) : null;
+  if (!ppl.length) return [h("p", { class: "none" }, "Noch keine Vergaben.")];
+  return [supCard, ...ppl.map(p => {
+    const n = sum(p.list, x => +x.qty || 0), amt = sum(p.list, x => +x.amount || 0), unsent = p.list.filter(x => !x.sent).length;
+    return h("article", { class: "person" },
+      h("h2", {}, p.name),
+      h("p", { class: "sum" }, n + " Karte" + (n === 1 ? "" : "n") + " · " + eur(amt), p.open > 0 ? h("b", {}, " · offen " + eur(p.open)) : " · alles bezahlt", unsent ? " · " + unsent + "× nicht verschickt" : ""),
+      h("ul", { class: "pl" }, p.list.slice().sort((a, b) => ((gameOf(a.gameId) || {}).date || "").localeCompare((gameOf(b.gameId) || {}).date || "")).map(x => {
+        const g = gameOf(x.gameId) || { opponent: "?", date: "0000-00-00" }, s = S.seats.find(y => y.id === x.seatId) || { block: "?", owner: "?" };
+        const [rt, rc] = release(g, s);
+        return h("li", {},
+          h("span", { class: "what" }, dmy(g.date) + " " + g.opponent + " · " + x.qty + "× · " + eur(x.amount), h("small", {}, "Block " + s.block + " · " + s.owner + (x.note ? " · " + x.note : ""))),
+          h("span", { class: "st" },
+            h("button", { type: "button", class: "paid" + (x.paid ? " yes" : ""), "aria-pressed": String(!!x.paid), onclick: () => togglePaid(x) }, x.paid ? "bezahlt" : "nicht bezahlt"),
+            h("button", { type: "button", class: "sent" + (x.sent ? " yes" : ""), "aria-pressed": String(!!x.sent), onclick: () => toggleSent(x) }, x.sent ? "verschickt" : "nicht verschickt"),
+            h("button", { type: "button", class: "cpaid" + (x.costPaid ? " yes" : ""), "aria-pressed": String(!!x.costPaid), onclick: () => toggleCostPaid(x) }, x.costPaid ? "Einkauf abgerechnet" : "Einkauf offen"),
+            h("span", { class: "sup " + rc }, rt)));
+      })));
+  })];
+}
+
+/* Marcos Link: neu ausstellen oder sperren (nur Verwaltung) */
+const when = iso => new Date(iso).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+let accConfirm = null, accLink = "";
+async function renderAccess() {
+  const box = $("acc");
+  let list;
+  try { list = await S.db.admin("access"); } catch (e) { box.replaceChildren(h("p", {}, "Noch nicht verfügbar: Die Datenbank-Änderung vom 20.12. fehlt.")); return; }
+  const act = list.filter(a => !a.revoked_at);
+  const ask = (id, label, sure, run) => h("button", { type: "button", class: "warn", onclick: async () => {
+    if (accConfirm !== id) { accConfirm = id; renderAccess(); setTimeout(() => { if (accConfirm === id) { accConfirm = null; renderAccess(); } }, 4000); return; }
+    accConfirm = null;
+    try { await run(); } catch (e) { toast("Hat nicht geklappt."); }
+    renderAccess();
+  } }, accConfirm === id ? sure : label);
+  box.replaceChildren(
+    h("p", {}, act.length ? "Marcos Link ist aktiv (seit " + when(act[0].created_at) + ")." : "Marco hat gerade keinen gültigen Link."),
+    accLink ? h("div", {}, h("p", {}, "Neuer Link. Er wird nur jetzt angezeigt, schick ihn Marco selbst:"), h("input", { type: "text", readonly: true, value: accLink, "aria-label": "Neuer Link für Marco", onfocus: e => e.target.select() }),
+      h("div", { class: "row" }, h("button", { type: "button", onclick: async () => { try { await navigator.clipboard.writeText(accLink); toast("Link kopiert."); } catch (e) { toast("Kopieren nicht möglich, bitte markieren."); } } }, "Kopieren"))) : null,
+    h("div", { class: "row" },
+      ask("new", "Neuen Link erstellen", "Sicher? Der alte Link geht dann nicht mehr", async () => { const r = await S.db.admin("token_new", "marco"); accLink = location.origin + location.pathname + "#m=" + r.token; }),
+      act.length ? ask("revoke", "Link sperren", "Sicher? Marco kommt dann nicht mehr rein", async () => { await S.db.admin("token_revoke", "marco"); accLink = ""; }) : null)
+  );
+}
+
+/* Verlauf: jede Änderung mit altem Wert, gelöschte Vergaben lassen sich zurückholen */
+const STATE_TXT = { free: "frei", blocked: "nicht frei", unknown: "keine Meldung", market: "Zweitmarkt" };
+function logText(l) {
+  const d = l.after || l.before || {}, g = gameOf(d.gameId), gn = g ? g.opponent + " " + dmy(g.date) : "";
+  if (l.coll === "access") return l.op === "token_new" ? "Neuer Link für Marco erstellt" : "Marcos Link gesperrt";
+  if (l.coll === "grants") {
+    if (l.op === "delete") return "Vergabe gelöscht: " + (d.name || "") + ", " + (d.qty || "") + "× " + gn;
+    if (!l.before) return "Vergabe eingetragen: " + (d.name || "") + ", " + (d.qty || "") + "× " + gn;
+    const ch = ["paid", "sent", "costPaid"].filter(k => !!(l.before || {})[k] !== !!(l.after || {})[k]).map(k => ({ paid: "bezahlt", sent: "verschickt", costPaid: "Einkauf bezahlt" })[k] + ((l.after || {})[k] ? "" : " zurückgenommen"));
+    return (d.name || "Vergabe") + " " + gn + ": " + (ch.join(", ") || "geändert");
+  }
+  if (l.coll === "avail" || l.coll === "availflo") { const s = S.seats.find(y => y.id === d.seatId); return gn + " Block " + (s ? s.block : "?") + ": " + (STATE_TXT[d.state] || d.state || "zurückgesetzt"); }
+  if (l.coll === "games") return "Spiel " + (l.op === "delete" ? "gelöscht" : "gespeichert") + ": " + (d.opponent || l.id);
+  if (l.coll === "tasks") return "Schritt " + (l.op === "delete" ? "wieder offen" : "erledigt");
+  return l.coll + " " + l.op;
+}
+async function renderLog() {
+  const box = $("log");
+  let list;
+  try { list = await S.db.admin("log"); } catch (e) { box.replaceChildren(h("p", {}, "Noch nicht verfügbar: Die Datenbank-Änderung vom 20.12. fehlt.")); return; }
+  if (!list.length) { box.replaceChildren(h("p", {}, "Noch keine Änderungen seit dem 20.12.")); return; }
+  box.replaceChildren(h("ul", { class: "lg" }, list.slice(0, 30).map(l => h("li", {},
+    h("span", {}, h("time", {}, when(l.at) + " · " + (l.actor === "marco" ? "Marco" : "Flo")), " ", logText(l)),
+    l.coll === "grants" && l.op === "delete" && l.before && !S.grants.some(x => x.id === l.id)
+      ? h("button", { type: "button", onclick: async () => { try { await S.db.doc("grants/" + l.id).set(l.before); toast("Vergabe wiederhergestellt."); renderLog(); } catch (e) { toast("Hat nicht geklappt."); } } }, "Zurückholen") : null))));
+}
+$("acc-box").addEventListener("toggle", e => { if (e.target.open) renderAccess(); });
+$("log-box").addEventListener("toggle", e => { if (e.target.open) renderLog(); });
+
 function render() {
   const t0 = today();
   const up = S.games.filter(g => g.date >= t0).sort(byDate);
@@ -476,10 +610,11 @@ function render() {
 
   $("dash").hidden = !S.admin;
   if (S.admin) {
-    let free = 0, out = 0, wait = 0;
+    let free = 0, out = 0, wait = 0, market = 0;
     for (const g of up) for (const s of seats) {
       const st = availOf(g, s), n = given(g, s);
       if (st === "free") free += Math.max(0, s.qty - n);
+      if (st === "market") market += Math.max(0, s.qty - n);
       out += n;
       if (st === "unknown") wait++;
     }
@@ -489,8 +624,9 @@ function render() {
     $("tl").replaceChildren(...renderTimeline());
     $("tiles").replaceChildren(
       tile(free, "freie Karten, kommende Spiele"),
-      tile(out, "davon schon vergeben"),
-      tile(wait, "Meldungen von Marco offen", wait > 0 ? "warn" : ""),
+      tile(out, "schon vergeben"),
+      tile(market, "auf dem Zweitmarkt", market > 0 ? "warn" : ""),
+      tile(wait, "Meldungen offen (Kartengruppen × Spiele)", wait > 0 ? "warn" : ""),
       tile(unsent, "Vergaben, Karten noch nicht verschickt", unsent > 0 ? "warn" : ""),
       tile(unpaid, "Vergaben, noch nicht bezahlt", unpaid > 0 ? "warn" : "")
     );
@@ -516,9 +652,9 @@ function render() {
     $("sub").textContent = "Gib pro Spiel an, ob deine Karten" + (blocks ? " in Block " + blocks : "") + " frei sind.";
   }
 
-  if (!S.admin && (S.filter === "free" || S.filter === "unpaid")) S.filter = "upcoming";
+  if (!S.admin && (S.filter === "free" || S.filter === "unpaid" || S.filter === "people")) S.filter = "upcoming";
   const fl = S.admin
-    ? [["upcoming", "Kommende"], ["free", "Mit freien Karten"], ["unpaid", "Zu erledigen"], ["past", "Vergangene"]]
+    ? [["upcoming", "Kommende"], ["free", "Mit freien Karten"], ["unpaid", "Zu erledigen"], ["people", "Personen"], ["past", "Vergangene"]]
     : [["upcoming", "Kommende"], ["past", "Vergangene"]];
   $("filters").replaceChildren(...fl.map(([k, l]) => h("button", { type: "button", class: "fchip", "aria-pressed": String(S.filter === k), onclick: () => { S.filter = k; render(); } }, l)));
 
@@ -528,6 +664,7 @@ function render() {
   else if (S.filter === "unpaid") list = S.games.filter(g => S.grants.some(x => x.gameId === g.id && (!x.paid || !x.sent))).sort(byDate);
   else list = up;
 
+  if (S.filter === "people") { $("games").replaceChildren(...peopleView().filter(Boolean)); $("status").hidden = !S.failed; $("adminbar").hidden = true; return; }
   $("games").replaceChildren(...list.map(gameCard));
   const st = $("status");
   if (S.failed) { st.textContent = S.failMsg || "Die Daten konnten nicht geladen werden. Bitte den Link neu öffnen."; st.hidden = false; }
@@ -546,7 +683,7 @@ function syncAmount() {
 }
 function openGrant(g, s) {
   grantGame = g;
-  const opts = S.seats.filter(x => availOf(g, x) === "free" && x.qty - given(g, x) > 0);
+  const opts = S.seats.filter(x => sellable(availOf(g, x)) && x.qty - given(g, x) > 0);
   if (!opts.length) { toast("Keine freien Karten für dieses Spiel."); return; }
   $("g-seat").replaceChildren(...opts.map(x => h("option", { value: x.id }, x.owner + " · Block " + x.block + " · noch " + (x.qty - given(g, x)))));
   if (opts.some(x => x.id === s.id)) $("g-seat").value = s.id;
@@ -577,7 +714,7 @@ $("grant-form").addEventListener("submit", async e => {
   if (!(qty >= 1)) return err("Anzahl muss mindestens 1 sein.");
   const rem = s.qty - given(g, s);
   if (qty > rem) return err("Nur noch " + Math.max(rem, 0) + " Karte" + (rem === 1 ? "" : "n") + " frei in dieser Gruppe.");
-  if (availOf(g, s) !== "free") return err("Diese Gruppe ist für das Spiel nicht auf „frei“ gestellt.");
+  if (!sellable(availOf(g, s))) return err("Diese Gruppe ist für das Spiel weder frei noch auf dem Zweitmarkt.");
   try {
     await S.db.doc("grants/" + uid()).set({
       gameId: g.id, seatId: s.id, name, qty,
@@ -640,6 +777,7 @@ function makeDb(mode, secret) {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
   const put = (coll, id, fn) => { cache = cache || {}; cache[coll] = cache[coll] || {}; fn(cache[coll], id); fire(); };
   return {
+    admin: (op, coll) => rpc("tickets_admin", { p_code: secret, p_op: op, p_coll: coll || null }),
     start: async () => { await refresh(); poll(); },
     collection: name => ({ onSnapshot: (ok, err) => { (subs[name] = subs[name] || []).push({ ok, err }); if (cache) ok(snap(name)); } }),
     doc: path => {
@@ -674,7 +812,7 @@ function makeDb(mode, secret) {
     const hp = new URLSearchParams(h);
     if (hp.get("a")) { store.set("tk_admin", hp.get("a")); store.set("tk_mode", "admin"); }
     if (hp.get("m")) { store.set("tk_marco", hp.get("m")); store.set("tk_mode", "marco"); }
-    if (h) history.replaceState(null, "", location.pathname + location.search);
+    if (hp.get("a")) history.replaceState(null, "", location.pathname + location.search);
     const mode = store.get("tk_mode"), secret = mode === "admin" ? store.get("tk_admin") : store.get("tk_marco");
     if (!mode || !secret) { S.failed = true; S.failMsg = "Dieser Link ist nicht vollständig. Bitte den Original-Link öffnen."; clearTimeout(loadTimer); render(); return; }
     S.admin = mode === "admin"; S.uid = mode;
