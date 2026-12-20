@@ -61,9 +61,22 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .gv tfoot td{font-weight:700;border-top:1px solid rgba(255,255,255,.3);border-bottom:0}
 .gv .pos{color:#7be0b0}
 .gv .neg{color:#ff7a8d}
+.tl{display:flex;flex-direction:column;gap:5px}
+.tl .ti{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:6px 8px;font-size:13px;line-height:1.25}
+.tl .ti.due{border-color:#ffc15a;background:rgba(255,193,90,.12)}
+.tl .ti.late{border-color:#ff7a8d;background:rgba(255,122,141,.14)}
+.tl .ti.done{opacity:.45}
+.tl .ti .tx{flex:1;min-width:0}
+.tl .ti .tx b{font-weight:600}
+.tl .ti .wh{font-size:11px;color:rgba(255,255,255,.65);display:block}
+.tl .ti button{background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:6px;padding:4px 8px;min-height:30px;cursor:pointer;font-size:12px}
+.tl .ti button.ok{min-width:30px;font-weight:700}
+.tl .note{font-size:12px;color:rgba(255,255,255,.6);margin:2px 0 0}
 .gv .note{font-size:12px;color:rgba(255,255,255,.6);margin:8px 0 0}
 </style>
 <section class="dash" id="dash" aria-label="Dashboard" hidden>
+  <h2 class="dh">Zeitstrahl</h2>
+  <div class="tl" id="tl"></div>
   <h2 class="dh">Karten</h2>
   <div class="tiles" id="tiles"></div>
   <h2 class="dh">Finanzen</h2>
@@ -222,7 +235,7 @@ dialog input[type=checkbox]{width:22px;height:22px}
 
 <script>
 const $ = id => document.getElementById(id);
-const S = { games: [], seats: [], availM: {}, availF: {}, grants: [], costs: {}, locks: {}, admin: false, uid: null, filter: "upcoming", got: {}, db: null, confirmDel: null, failed: false, failMsg: "" };
+const S = { games: [], seats: [], availM: {}, availF: {}, grants: [], costs: {}, locks: {}, tasks: {}, admin: false, uid: null, filter: "upcoming", got: {}, db: null, confirmDel: null, failed: false, failMsg: "" };
 const COMP = { BL: "Bundesliga", CL: "Champions League", DFB: "DFB-Pokal", FS: "Testspiel" };
 const eur = n => new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR", minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(n || 0);
 const today = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
@@ -414,6 +427,48 @@ function gvTable() {
   );
 }
 
+const STEPS = [
+  { id: "post", before: 12, label: "Posten: Grafik und Text raus, Marco nach Meldung fragen" },
+  { id: "f7", before: 7, label: "Nachfassen: an wen vergeben, bezahlt, weitergeleitet?" },
+  { id: "f5", before: 5, label: "Nachfassen: noch offene Karten klären" },
+  { id: "second", before: 3, label: "Zweitmarkt freischalten (FCB-Zweitmarkt, 1:1 zum Originalpreis)" },
+  { id: "day", before: 0, label: "Spieltag: letzte Erinnerung, Zweitmarkt schließt 3 Std. vor Anpfiff" }
+];
+const dayNum = iso => { const [y, m, d] = iso.split("-").map(Number); return Date.UTC(y, m - 1, d) / 864e5; };
+const dmy = iso => iso.slice(8, 10) + "." + iso.slice(5, 7) + ".";
+function openCards(g) { return mySeats().reduce((a, s) => a + (availOf(g, s) !== "blocked" ? Math.max(0, s.qty - given(g, s)) : 0), 0); }
+function freeCards(g) { return mySeats().reduce((a, s) => a + (availOf(g, s) === "free" ? Math.max(0, s.qty - given(g, s)) : 0), 0); }
+function postText(g, n) {
+  const wd = new Date(g.date + "T12:00:00Z").toLocaleDateString("de-DE", { weekday: "long", timeZone: "UTC" });
+  return "FC Bayern – " + g.opponent + " · " + wd + ", " + dmy(g.date) + g.date.slice(0, 4) + " · " + (g.time || "") + " Uhr\n" + n + " Ticket" + (n === 1 ? "" : "s") + " Kategorie 1 frei. Bei Interesse einfach PN!";
+}
+async function toggleTask(id, done) {
+  try { await (done ? S.db.doc("tasks/" + id).delete() : S.db.doc("tasks/" + id).set({ done: true, at: Date.now() })); } catch (e) { toast("Speichern nicht möglich."); }
+}
+function renderTimeline() {
+  const t = dayNum(today()), items = [];
+  for (const g of S.games.filter(x => x.date >= today() && x.confirmed !== false).sort(byDate)) {
+    const n = openCards(g);
+    if (!n) continue;
+    for (const st of STEPS) {
+      const due = dayNum(g.date) - st.before, id = g.id + "__" + st.id, done = !!S.tasks[id];
+      if (done || due - t <= 14) items.push({ g, st, due, id, done, n, diff: due - t });
+    }
+  }
+  items.sort((a, b) => a.due - b.due || a.g.date.localeCompare(b.g.date));
+  const vis = items.filter(x => !x.done && x.diff <= 14).slice(0, 12);
+  if (!vis.length) return [h("p", { class: "note" }, "Nichts fällig. Sobald ein Spiel mit offenen Karten näher rückt, erscheinen hier die Schritte.")];
+  return vis.map(x => {
+    const cls = x.diff < 0 ? "late" : x.diff === 0 ? "due" : "";
+    const when = x.diff < 0 ? "überfällig (" + dmy(new Date((x.due) * 864e5).toISOString().slice(0, 10)) + ")" : x.diff === 0 ? "heute" : "in " + x.diff + " Tag" + (x.diff === 1 ? "" : "en") + " (" + dmy(new Date(x.due * 864e5).toISOString().slice(0, 10)) + ")";
+    return h("div", { class: "ti " + cls },
+      h("button", { type: "button", class: "ok", "aria-label": "Erledigt", onclick: () => toggleTask(x.id, x.done) }, "✓"),
+      h("div", { class: "tx" }, h("b", {}, x.g.opponent + " " + dmy(x.g.date)), " · " + x.st.label, h("span", { class: "wh" }, when + " · " + x.n + " Karte" + (x.n === 1 ? "" : "n") + " offen")),
+      x.st.id === "post" ? h("button", { type: "button", onclick: async () => { try { await navigator.clipboard.writeText(postText(x.g, freeCards(x.g))); toast(freeCards(x.g) ? "Text kopiert." : "Text kopiert, aber noch keine Karte als frei gemeldet."); } catch (e) { toast("Kopieren nicht möglich."); } } }, "Text") : null
+    );
+  });
+}
+
 function render() {
   const t0 = today();
   const up = S.games.filter(g => g.date >= t0).sort(byDate);
@@ -431,6 +486,7 @@ function render() {
     const tile = (n, l, cls, sub) => h("div", { class: "tile " + (cls || "") }, h("span", { class: "n" }, n), h("span", { class: "l" }, l), sub ? h("span", { class: "s" }, sub) : null);
     const unsent = S.grants.filter(x => !x.sent && (gameOf(x.gameId) || {}).date >= t0).length;
     const unpaid = S.grants.filter(x => !x.paid).length;
+    $("tl").replaceChildren(...renderTimeline());
     $("tiles").replaceChildren(
       tile(free, "freie Karten, kommende Spiele"),
       tile(out, "davon schon vergeben"),
@@ -635,6 +691,7 @@ function makeDb(mode, secret) {
       sub("availflo", snap => { S.availF = map(snap); });
       sub("grants", snap => { S.grants = rows(snap); });
       sub("costs", snap => { S.costs = map(snap); });
+      sub("tasks", snap => { S.tasks = map(snap); });
     }
     await db.start();
     S.got.games = true; S.failed = false; clearTimeout(loadTimer); render();
